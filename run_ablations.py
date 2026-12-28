@@ -29,9 +29,15 @@ SETTINGS = {
     "full": ("full", False),
     "emg": ("emg", False),
     "progress": ("progress", False),
-    "causal": ("elapsed", True),
+    "causal": ("emg+elapsed", True),
     "causal_emg": ("emg", True),
-    "causal_time": ("elapsed_only", True),
+    "causal_time": ("elapsed", True),
+    # "rel": change of each sEMG feature since the first 12 s of its trial (past windows only)
+    "rel": ("rel", False),
+    "emg_rel": ("emg+rel", False),
+    "causal_rel": ("rel", True),
+    "causal_emg_rel": ("emg+rel", True),
+    "causal_emg_rel_time": ("emg+rel+elapsed", True),
 }
 # models that run one fold per core; the others are already multi-threaded
 FOLD_PARALLEL = {"logistic_regression", "svm_rbf"}

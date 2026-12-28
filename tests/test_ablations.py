@@ -6,6 +6,7 @@ import numpy as np
 
 from semg_fatigue import data as data_module
 from semg_fatigue.ablations import (
+    baseline_relative,
     causal_butter_bandpass,
     causal_filtering,
     causal_monotonic_decode,
@@ -76,11 +77,37 @@ class TestDesignMatrix:
         np.testing.assert_array_equal(design_matrix(table, "progress"), table["x"][:, 2:])
 
     def test_elapsed_replaces_progress(self):
-        out = design_matrix(_table(), "elapsed")
+        out = design_matrix(_table(), "emg+elapsed")
         assert out.shape == (6, 5)
         np.testing.assert_allclose(out[:, 2], np.linspace(0.0, 100.0, 6), rtol=1e-6)
         np.testing.assert_allclose(out[:, 3], out[:, 2] ** 2, rtol=1e-6)
-        np.testing.assert_array_equal(design_matrix(_table(), "elapsed_only"), out[:, 2:])
+        np.testing.assert_array_equal(design_matrix(_table(), "elapsed"), out[:, 2:])
+
+
+class TestBaselineRelative:
+    def test_change_from_the_first_windows(self):
+        values = np.asarray([[1.0], [3.0], [2.0], [6.0], [8.0]])
+        out = baseline_relative(values, np.asarray(["a"] * 5, dtype=object), n_windows=2)
+        sd = np.std([1.0, 3.0], ddof=1)
+        expected = [0.0, 0.0, (2.5 - 2.0) / sd, (4.0 - 2.0) / sd, (7.0 - 2.0) / sd]
+        np.testing.assert_allclose(out[:, 0], expected, rtol=1e-6)
+
+    def test_uses_past_windows_of_the_same_trial_only(self):
+        rng = np.random.default_rng(4)
+        values = rng.normal(size=(60, 3))
+        groups = np.asarray(["a"] * 30 + ["b"] * 30, dtype=object)
+        out = baseline_relative(values, groups, n_windows=5)
+        changed = values.copy()
+        changed[20:30] += 5.0  # later windows of trial a
+        changed_out = baseline_relative(changed, groups, n_windows=5)
+        np.testing.assert_allclose(changed_out[:20], out[:20])
+        np.testing.assert_allclose(changed_out[30:], out[30:])
+        np.testing.assert_allclose(baseline_relative(values[30:], groups[30:], n_windows=5), out[30:])
+
+    def test_constant_baseline_and_short_trials_give_zero(self):
+        values = np.asarray([[1.0], [1.0], [5.0], [2.0], [3.0]])
+        groups = np.asarray(["a", "a", "a", "b", "b"], dtype=object)
+        np.testing.assert_array_equal(baseline_relative(values, groups, n_windows=2), np.zeros((5, 1)))
 
 
 class TestExcludeTrials:

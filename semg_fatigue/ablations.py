@@ -50,6 +50,7 @@ from .fast_features import (
 NUM_CLASSES = 3
 PROGRESS_FEATURES = ("trial_progress", "trial_progress_sq", "trial_progress_cube")
 TEMPERATURES = (0.02, 0.035, 0.05, 0.075, 0.10, 0.15)
+BASELINE_WINDOWS = 23  # the first 12 s of a trial: 1 s windows with a 0.5 s stride
 WEIGHTS = (0.0, 0.20, 0.40, 0.60, 0.80, 1.0)
 
 
@@ -179,22 +180,57 @@ def exclude_trials(table: Dict[str, np.ndarray], numbers: Sequence[int]) -> Dict
     return {key: value if key == "names" else value[keep] for key, value in table.items()}
 
 
-def design_matrix(table: Dict[str, np.ndarray], feature_set: str) -> np.ndarray:
-    names = table["names"].tolist()
-    progress_idx = [names.index(n) for n in PROGRESS_FEATURES]
-    signal_idx = [i for i in range(len(names)) if i not in progress_idx]
+def baseline_relative(
+    values: np.ndarray, groups: np.ndarray, n_windows: int = BASELINE_WINDOWS, clip: float = 10.0
+) -> np.ndarray:
+    """
+    Change of each feature since the start of its trial, using past windows only.
+
+    For every window after the first ``n_windows``, the mean of the last ``n_windows`` windows minus the mean of
+    the first ``n_windows``, in units of the standard deviation over those first windows.  Windows inside this
+    baseline period are zero.  The rows of one trial must be in time order.
+    """
+    out = np.zeros(values.shape, dtype=np.float32)
+    for group in pd.unique(groups):
+        idx = np.flatnonzero(groups == group)
+        v = values[idx].astype(np.float64)
+        if len(v) <= n_windows:
+            continue
+        mean = v[:n_windows].mean(axis=0)
+        sd = v[:n_windows].std(axis=0, ddof=1)
+        total = np.vstack([np.zeros(v.shape[1]), np.cumsum(v, axis=0)])
+        recent = (total[n_windows + 1 :] - total[1 : len(v) - n_windows + 1]) / n_windows
+        change = np.divide(recent - mean, sd, out=np.zeros_like(recent), where=sd > 1e-12)
+        out[idx[n_windows:]] = np.clip(change, -clip, clip)
+    return out
+
+
+def design_matrix(table: Dict[str, np.ndarray], feature_set: str, n_baseline: int = BASELINE_WINDOWS) -> np.ndarray:
+    """
+    Classifier inputs.  ``full`` is the cached table; otherwise ``feature_set`` joins any of these blocks with "+":
+    ``emg`` (125 signal features), ``rel`` (their change from the start of the trial), ``progress`` (normalized
+    trial progress terms) and ``elapsed`` (elapsed-time terms).
+    """
     x = table["x"]
     if feature_set == "full":
         return x
-    if feature_set == "emg":
-        return x[:, signal_idx]
-    if feature_set == "progress":
-        return x[:, progress_idx]
-    if feature_set in ("elapsed", "elapsed_only"):
-        t = table["elapsed"]
-        time_terms = np.stack([t, t ** 2, t ** 3], axis=1).astype(np.float32)
-        return time_terms if feature_set == "elapsed_only" else np.concatenate([x[:, signal_idx], time_terms], axis=1)
-    raise ValueError(f"Unknown feature set: {feature_set}")
+    names = table["names"].tolist()
+    progress_idx = [names.index(n) for n in PROGRESS_FEATURES]
+    signal_idx = [i for i in range(len(names)) if i not in progress_idx]
+    blocks: List[np.ndarray] = []
+    for part in feature_set.split("+"):
+        if part == "emg":
+            blocks.append(x[:, signal_idx])
+        elif part == "rel":
+            blocks.append(baseline_relative(x[:, signal_idx], table["groups"], n_baseline))
+        elif part == "progress":
+            blocks.append(x[:, progress_idx])
+        elif part == "elapsed":
+            t = table["elapsed"]
+            blocks.append(np.stack([t, t ** 2, t ** 3], axis=1).astype(np.float32))
+        else:
+            raise ValueError(f"Unknown feature set: {feature_set}")
+    return blocks[0] if len(blocks) == 1 else np.concatenate(blocks, axis=1)
 
 
 # ---------------------------------------------------------------------------

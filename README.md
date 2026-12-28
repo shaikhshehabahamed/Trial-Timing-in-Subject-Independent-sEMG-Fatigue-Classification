@@ -14,6 +14,11 @@ Surface electromyography is the primary non-invasive tool for monitoring muscle 
 | `causal` | sEMG features and elapsed time, causal |
 | `causal_emg` | sEMG features only, causal |
 | `causal_time` | elapsed time only, causal |
+| `rel`, `causal_rel` | change of each sEMG feature since the first 12 s of its trial (offline, causal) |
+| `emg_rel`, `causal_emg_rel` | sEMG features and their change since the first 12 s |
+| `causal_emg_rel_time` | the same with elapsed time, causal |
+
+The change features use past windows only: the mean of the last 23 windows minus the mean of the first 23, in units of the standard deviation over the first 23, and zero during the first 12 s.
 
 In the causal settings, filtering runs forward only, elapsed seconds replace normalized progress, and the decoder never changes an earlier output. The script also decodes the sigmoid prior without a classifier and writes label-transition and monotonicity statistics to `label_statistics.json`.
 
