@@ -1,0 +1,10 @@
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dataset, feature caches and run outputs (the scripts' default folders)
+/data/
+/semg_feature_cache/
+/semg_feature_cache_causal/
+/runs/
