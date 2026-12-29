@@ -1,6 +1,18 @@
-# Physiologically Constrained Decoding of Surface Electromyography for Subject-Independent Upper Limb Fatigue State Classification
+# Subject-independent upper-limb fatigue state classification from surface electromyography
 
-Surface electromyography is the primary non-invasive tool for monitoring muscle fatigue. Standard classifiers label each signal window independently and ignore a basic physiological fact: within a single bout of exertion, fatigue accumulates monotonically and does not spontaneously reverse. This study introduces a decoding pipeline that enforces this constraint. A monotonic Viterbi decoder finds the globally optimal non-decreasing label sequence over a trial in linear time, and a progress-aware sigmoid prior, estimated from training data, encodes the expected pacing of fatigue and is blended with classifier posteriors before decoding. The pipeline was evaluated with strict leave-one-subject-out cross-validation on a public dataset of 13 healthy adults performing 12 dynamic upper-limb movements under a three-level fatigue scale, using a 128-dimensional feature set from four-channel surface electromyography. XGBoost achieved a macro-averaged F1 of 0.719, compared with 0.703 for raw argmax decoding; the gain was consistent across all five classifiers and statistically significant after Bonferroni correction. The three trial-progress features ranked above all 125 signal-derived features. Exploiting the irreversibility of fatigue progression thus improves subject-independent classification at negligible computational cost.
+Code for classifying three self-reported fatigue levels from four-channel surface electromyography (biceps brachii and anterior, medius, and posterior deltoid). It uses the public dataset of Cerqueira et al. ([doi:10.5281/zenodo.14182446](https://doi.org/10.5281/zenodo.14182446), CC BY 4.0), which is not included here.
+
+The pipeline band-pass filters (20 to 450 Hz) and notch filters (50 Hz) the signals, normalizes them by each participant's MVC recordings, cuts each trial into 1 s windows with a 0.5 s stride, and computes per-channel, cross-channel, and global features. By default it adds three trial-progress terms: the window's normalized position in its trial, its square, and its cube. LDA, logistic regression, SVM-RBF, random forest, and XGBoost are evaluated with leave-one-subject-out cross-validation, using two of the remaining subjects for validation. Each classifier's output is decoded three ways: the most probable class per window, the best non-decreasing sequence per trial (monotonic Viterbi), and the same after blending with a sigmoid prior on trial progress.
+
+## Running
+
+Unpack `sEMG_data.zip` and `self_perceived_fatigue_index.zip` from the dataset record into `./data`, then unpack the per-subject archives inside them, so that each participant has the folders `data/sEMG_data/subject_N/` (trials and `MVC/`) and `data/self_perceived_fatigue_index/subject_N/` (ratings).
+
+```bash
+python train_fast.py --data-root ./data --models all
+```
+
+The script uses every `trial_*.csv` file it finds. The saved results in `fast_features/` come from the first ten trials of each subject. `--no-progress-features` leaves out the trial-progress terms, which also turns off the decoder that uses the prior.
 
 ## Ablations and causal decoding
 
